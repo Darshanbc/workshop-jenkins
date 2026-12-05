@@ -44,9 +44,9 @@ if (isManual) {
     if (!(branch ==~ /[A-Za-z0-9][A-Za-z0-9._\/-]*/)) {
         error 'Invalid branch name.'
     }
-    isRelease = false
+    isRelease = true
     sourceRef = "refs/heads/${branch}"
-    node('linux-ci') {
+    node('linux-ecr-release') {
         commit = sh(script: "git ls-remote https://github.com/${appRepo}.git ${sourceRef} | awk '{print \$1}'", returnStdout: true).trim()
     }
     if (!(commit ==~ /[0-9a-f]{40}/)) {
