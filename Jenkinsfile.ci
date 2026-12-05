@@ -11,7 +11,7 @@ properties([
 ])
 
 def appRepo = params.APP_REPO?.trim() ?: 'Shiv-1802/canteen-api-demo'
-def appBranch = params.APP_BRANCH?.trim() ?: 'main'
+def appBranch = params.APP_BRANCH?.trim() ?: 'feature/team-01-version1'
 if (!(appRepo ==~ /[A-Za-z0-9-]+\/[A-Za-z0-9._-]+/)) {
     error 'APP_REPO must be a GitHub owner/repository pair.'
 }
