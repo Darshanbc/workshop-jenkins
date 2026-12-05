@@ -27,28 +27,45 @@ properties([
     ])
 ])
 
-if (currentBuild.getBuildCauses('org.jenkinsci.plugins.gwt.GenericCause').isEmpty()) {
-    echo 'Webhook trigger registered. Send a GitHub pull request event to run the pipeline.'
-    return
+def isManual = currentBuild.getBuildCauses('org.jenkinsci.plugins.gwt.GenericCause').isEmpty()
+def appRepo = (isManual ? params.APP_REPO?.trim() : env.WORKSHOP_APP_REPO?.trim()) ?: 'Darshanbc/canteen-api-demo'
+
+if (!(appRepo ==~ /[A-Za-z0-9-]+\/[A-Za-z0-9._-]+/)) {
+    error 'Invalid repository format. Expected owner/repository.'
 }
 
-def appRepo = env.WORKSHOP_APP_REPO?.trim() ?: 'Darshanbc/canteen-api-demo'
-def isRelease = env.PR_ACTION == 'closed' && env.PR_MERGED == 'true'
-def isValidation = env.PR_ACTION in ['opened', 'reopened', 'synchronize'] && env.PR_MERGED == 'false'
-if (env.PR_REPO != appRepo || env.PR_BASE != 'main' || !(isRelease || isValidation)) {
-    echo 'Ignored event outside the configured repository, target branch, or PR actions.'
-    return
-}
-
-def prNumber = env.PR_NUMBER ?: ''
-def commit = (isRelease ? env.PR_MERGE_SHA : env.PR_HEAD_SHA) ?: ''
-if (!(appRepo ==~ /[A-Za-z0-9-]+\/[A-Za-z0-9._-]+/) ||
-    !(prNumber ==~ /[1-9][0-9]*/) || !(commit ==~ /[0-9a-f]{40}/)) {
-    error 'Invalid repository, pull request number, or commit SHA.'
-}
-
-def sourceRef = isRelease ? 'refs/heads/main' : "refs/pull/${prNumber}/head"
+def isRelease
+def commit
+def sourceRef
 def checkoutRef = 'refs/remotes/origin/workshop-event'
+
+if (isManual) {
+    def branch = params.APP_BRANCH?.trim() ?: 'main'
+    if (!(branch ==~ /[A-Za-z0-9][A-Za-z0-9._\/-]*/)) {
+        error 'Invalid branch name.'
+    }
+    isRelease = false
+    sourceRef = "refs/heads/${branch}"
+    node('linux-ci') {
+        commit = sh(script: "git ls-remote https://github.com/${appRepo}.git ${sourceRef} | awk '{print \$1}'", returnStdout: true).trim()
+    }
+    if (!(commit ==~ /[0-9a-f]{40}/)) {
+        error "Could not resolve branch '${branch}' to a commit SHA. Check the repo and branch name."
+    }
+} else {
+    isRelease = env.PR_ACTION == 'closed' && env.PR_MERGED == 'true'
+    def isValidation = env.PR_ACTION in ['opened', 'reopened', 'synchronize'] && env.PR_MERGED == 'false'
+    if (env.PR_REPO != appRepo || env.PR_BASE != 'main' || !(isRelease || isValidation)) {
+        echo 'Ignored event outside the configured repository, target branch, or PR actions.'
+        return
+    }
+    def prNumber = env.PR_NUMBER ?: ''
+    commit = (isRelease ? env.PR_MERGE_SHA : env.PR_HEAD_SHA) ?: ''
+    if (!(prNumber ==~ /[1-9][0-9]*/) || !(commit ==~ /[0-9a-f]{40}/)) {
+        error 'Invalid pull request number or commit SHA.'
+    }
+    sourceRef = isRelease ? 'refs/heads/main' : "refs/pull/${prNumber}/head"
+}
 
 node(isRelease ? 'linux-ecr-release' : 'linux-ci') {
     dir('app') {
